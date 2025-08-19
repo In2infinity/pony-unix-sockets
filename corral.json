@@ -1,0 +1,13 @@
+{
+  "info": {
+    "name": "pony-uds",
+    "description": "Experimental Unix Domain Socket library for Pony (Alpha)",
+    "version": "0.1.0-alpha",
+    "license": "MIT",
+    "documentation_url": "https://github.com/dragonfire-ai/pony-uds",
+    "homepage": "https://github.com/dragonfire-ai/pony-uds",
+    "repository": "https://github.com/dragonfire-ai/pony-uds"
+  },
+  "deps": [],
+  "locked": []
+}
