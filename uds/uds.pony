@@ -36,15 +36,16 @@ For full documentation see: https://github.com/dragonfire-ai/pony-uds
 """
 
 use "collections"
+use "lib:c"  // Link with libc for socket functions
 
 // FFI declarations for Unix Domain Sockets
 use @socket[I32](domain: I32, typ: I32, protocol: I32)
-use @connect[I32](sockfd: I32, addr: Pointer[U8], addrlen: U32)
-use @bind[I32](sockfd: I32, addr: Pointer[U8], addrlen: U32)
+use @connect[I32](sockfd: I32, addr: Pointer[U8] tag, addrlen: U32)
+use @bind[I32](sockfd: I32, addr: Pointer[U8] tag, addrlen: U32)
 use @listen[I32](sockfd: I32, backlog: I32)
-use @accept[I32](sockfd: I32, addr: Pointer[U8], addrlen: Pointer[U32])
-use @send[ISize](sockfd: I32, buf: Pointer[U8], len: USize, flags: I32)
-use @recv[ISize](sockfd: I32, buf: Pointer[U8], len: USize, flags: I32)
+use @accept[I32](sockfd: I32, addr: Pointer[U8] tag, addrlen: Pointer[U32])
+use @send[ISize](sockfd: I32, buf: Pointer[U8] tag, len: USize, flags: I32)
+use @recv[ISize](sockfd: I32, buf: Pointer[U8] tag, len: USize, flags: I32)
 use @close[I32](fd: I32)
 use @fcntl[I32](fd: I32, cmd: I32, arg: I32)
 use @errno[I32]()
@@ -197,8 +198,8 @@ actor UDSConnection
     let path_bytes = _socket_path.array()
     let max_len = path_bytes.size().min(107)  // Leave room for null terminator
     
-    for i in Range(0, max_len) do
-      try addr(i + 2)? = path_bytes(i)? end
+    for j in Range(0, max_len) do
+      try addr(j + 2)? = path_bytes(j)? end
     end
     
     consume addr
@@ -222,7 +223,7 @@ actor UDSConnection
           end
         elseif sent.usize() < data.size() then
           // Partial send - queue remainder
-          let remaining = data.slice(sent.usize())
+          let remaining = recover val data.slice(sent.usize()) end
           _pending.unshift(remaining)
         end
       end
@@ -321,8 +322,8 @@ actor UDSListener
       let path_bytes = _socket_path.array()
       let max_len = path_bytes.size().min(107)
       
-      for i in Range(0, max_len) do
-        addr(i + 2)? = path_bytes(i)?
+      for k in Range(0, max_len) do
+        addr(k + 2)? = path_bytes(k)?
       end
     end
     
@@ -367,7 +368,7 @@ primitive UDSPath
       result.append(base)
       
       for component in components.values() do
-        if not result.at(result.size() - 1, '/') then
+        if (result.size() == 0) or (try result(result.size() - 1)? != '/' else false end) then
           result.push('/')
         end
         result.append(component)
