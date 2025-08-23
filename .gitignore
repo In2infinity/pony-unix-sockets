@@ -1,4 +1,32 @@
-# Ignore build artifacts and WIP files
+# Build artifacts
 build/
-*.wip
-SEAN_RESPONSE.md
+demos/
+*.o
+*.dSYM/
+
+# Archive directories (for local use only)
+archive/
+**/archive/
+
+# Test artifacts
+test/*.log
+test/servers/test_c_server
+*.sock
+
+# Editor files
+*.swp
+*.swo
+*~
+.DS_Store
+
+# Pony specific
+.deps/
+.corral/
+
+# IDE
+.vscode/
+.idea/
+
+# Temporary files
+*.tmp
+*.bak

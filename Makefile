@@ -1,15 +1,53 @@
-# 🔥 Pony UDS Makefile 🔥
+# 🔥 Pony UDS Library Makefile 🔥
+# Easy building and testing for the community
 
-PONYC = /home/power/.local/share/ponyup/bin/ponyc
-CC_ENV = CC=gcc
+PONYC := $(shell which ponyc 2>/dev/null || echo ~/.local/share/ponyup/bin/ponyc)
+CC := gcc
+EXAMPLES_DIR := examples
+BUILD_DIR := build
+DEMOS_DIR := demos
 
-.PHONY: all examples test clean help install
+.PHONY: all clean test quicktest demos install docker help
 
-all: examples test
+# Default target
+all: demos
+	@echo "✅ Build complete! Run 'make test' to test everything"
 
-# Build all examples
-examples: build/basic_client build/echo_server build/hot_swap_demo
-	@echo "✅ All examples built successfully!"
+help:
+	@echo "🔥 Pony UDS Library - Build Commands"
+	@echo ""
+	@echo "  make all        - Build everything"
+	@echo "  make test       - Run full test suite"
+	@echo "  make quicktest  - Quick functionality test"
+	@echo "  make demos      - Build demo binaries"
+	@echo "  make clean      - Clean build artifacts"
+	@echo ""
+
+# Build all demos
+demos: demo-dirs
+	@echo "🔨 Building demo binaries..."
+	@# Pony server
+	@echo "  • Building Pony server..."
+	@cd $(EXAMPLES_DIR)/pony_server && \
+		env CC=$(CC) $(PONYC) --path=../../uds -o ../../$(DEMOS_DIR) .
+	@# Test client  
+	@echo "  • Building test client..."
+	@cd $(EXAMPLES_DIR)/client_test && \
+		env CC=$(CC) $(PONYC) --path=../../uds -o ../../$(DEMOS_DIR) .
+	@# C bridge test
+	@echo "  • Building C bridge test..."
+	@cd $(EXAMPLES_DIR)/cross_language_c && \
+		env CC=$(CC) $(PONYC) --path=../../uds -o ../../$(DEMOS_DIR) .
+	@# C server
+	@echo "  • Building C server..."
+	@$(CC) -o $(DEMOS_DIR)/test_c_server test/servers/test_c_server.c
+	@# Copy Python server
+	@echo "  • Copying Python server..."
+	@cp test/servers/test_server.py $(DEMOS_DIR)/
+	@echo "✅ All demos built in $(DEMOS_DIR)/"
+
+demo-dirs:
+	@mkdir -p $(DEMOS_DIR)
 
 build/basic_client: examples/basic_client/main.pony uds/uds.pony
 	@mkdir -p build
@@ -80,22 +118,4 @@ clean:
 	@rm -f /tmp/pony-uds-*.sock
 	@echo "✅ Clean complete!"
 
-# Help target
-help:
-	@echo "🔥 Pony UDS Build System 🔥"
-	@echo ""
-	@echo "Available targets:"
-	@echo "  make all           - Build examples and run tests"
-	@echo "  make examples      - Build all example programs"
-	@echo "  make test          - Run the test suite"  
-	@echo "  make demo          - Run interactive demonstration"
-	@echo "  make benchmark     - Run performance benchmark"
-	@echo "  make install-examples - Install examples to /tmp"
-	@echo "  make clean         - Clean build artifacts"
-	@echo "  make help          - Show this help"
-	@echo ""
-	@echo "Example usage:"
-	@echo "  make examples && ./build/echo_server &"
-	@echo "  ./build/basic_client"
-	@echo ""
-	@echo "🚀 Revolutionary Unix Domain Sockets for Pony!"
+# Clean duplicate help section

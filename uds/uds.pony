@@ -48,7 +48,7 @@ use @send[ISize](sockfd: I32, buf: Pointer[U8] tag, len: USize, flags: I32)
 use @recv[ISize](sockfd: I32, buf: Pointer[U8] tag, len: USize, flags: I32)
 use @close[I32](fd: I32)
 use @fcntl[I32](fd: I32, cmd: I32, arg: I32)
-use @errno[I32]()
+use @pony_os_errno[I32]()
 use @getsockopt[I32](sockfd: I32, level: I32, optname: I32, 
                      optval: Pointer[I32], optlen: Pointer[U32])
 
@@ -56,6 +56,13 @@ use @getsockopt[I32](sockfd: I32, level: I32, optname: I32,
 use @rename[I32](oldpath: Pointer[U8 val] tag, newpath: Pointer[U8 val] tag)
 use @access[I32](pathname: Pointer[U8 val] tag, mode: I32)
 use @unlink[I32](pathname: Pointer[U8 val] tag)
+
+// ASIO event functions from Pony runtime
+use @pony_asio_event_create[AsioEventID](owner: AsioEventNotify, fd: U32,
+  flags: U32, nsec: U64, noisy: Bool)
+use @pony_asio_event_destroy[None](event: AsioEventID)
+
+// FINAL PUSH: Use Pony's built-in ASIO types (they already exist!)
 
 // Socket constants
 primitive AFUnix fun apply(): I32 => 1
@@ -90,7 +97,7 @@ interface UDSListenNotify
     """Return a notifier for the new connection"""
     object iso is UDSNotify end
 
-actor UDSConnection
+actor UDSConnection is AsioEventNotify
   """
   Unix Domain Socket client connection
   
@@ -110,8 +117,10 @@ actor UDSConnection
   let _notify: UDSNotify
   let _socket_path: String val
   var _fd: I32 = -1
+  var _event: AsioEventID = AsioEvent.none()  // FINAL PUSH: ASIO event
   var _connected: Bool = false
   var _closed: Bool = false
+  var _writeable: Bool = false  // CRITICAL FIX: Track writeable state
   let _pending: Array[Array[U8] val] = Array[Array[U8] val]
   
   new create(socket_path: String val, notify: UDSNotify iso) =>
@@ -126,17 +135,33 @@ actor UDSConnection
     _notify = consume notify
     _connect()
     
+  new _from_fd(fd: I32, notify: UDSNotify iso) =>
+    """
+    Create connection from an already-connected file descriptor
+    Used by UDSListener when accepting connections
+    """
+    _socket_path = ""
+    _notify = consume notify
+    _fd = fd
+    _connected = true
+    _writeable = true  // Accepted sockets are ready to write
+    
+    // Register ASIO events for the accepted connection
+    _event = @pony_asio_event_create[AsioEventID](
+      this, _fd.u32(), AsioEvent.read() or AsioEvent.write(), 0, true)
+    
+    _notify.connected(this)
+    
   be write(data: Array[U8] val) =>
     """
-    Write data to socket (non-blocking)
-    Data is queued and sent asynchronously
+    FIXED: Write data with proper writeable state checking
+    Data is queued and sent when socket is writeable
     """
-    if _connected and not _closed then
+    if not _closed then
       _pending.push(data)
-      _send_pending()
-    else
-      _notify.connect_failed(this, "Connection not ready")
-      _close()
+      if _connected and _writeable then
+        _send_pending()  // Only send when writeable
+      end
     end
     
   be close() =>
@@ -152,7 +177,7 @@ actor UDSConnection
       return
     end
     
-    // Set non-blocking mode
+    // FINAL PUSH: Enable non-blocking mode for ASIO read events
     if @fcntl[I32](_fd, FSetFl(), ONonBlock()) == -1 then
       _notify.connect_failed(this, "Failed to set non-blocking")
       _close()
@@ -165,33 +190,40 @@ actor UDSConnection
     // Attempt connection
     let result = @connect[I32](_fd, addr.cpointer(), 110)
     if result == -1 then
-      let err = @errno[I32]()
+      let err = @pony_os_errno[I32]()
       if err == EInProgress() then
+        // FINAL PUSH: Register ASIO events for async connection
+        _event = @pony_asio_event_create[AsioEventID](
+          this, _fd.u32(), AsioEvent.read() or AsioEvent.write(), 0, true)
         _notify.connecting(this)
-        // Connection in progress - will complete asynchronously
       else
-        _notify.connect_failed(this, "Connection failed")
+        let err_msg = recover val "Connection failed with errno: " + err.string() end
+        _notify.connect_failed(this, err_msg)
         _close()
       end
     else
       _connected = true
+      _writeable = true  // CRITICAL FIX: Set writeable on immediate connect
+      // FINAL PUSH: Register ASIO events for immediate connection
+      _event = @pony_asio_event_create[AsioEventID](
+        this, _fd.u32(), AsioEvent.read() or AsioEvent.write(), 0, true)
       _notify.connected(this)
       _send_pending()
     end
     
   fun _build_sockaddr(): Array[U8] val =>
     """Build sockaddr_un structure for Unix socket"""
-    let addr = recover Array[U8](110) end  // sizeof(sockaddr_un)
+    let addr = recover Array[U8] end
     
-    // Zero out structure
+    // Initialize with zeros
     for i in Range(0, 110) do
-      try addr(i)? = 0 end
+      addr.push(0)
     end
     
-    // Set AF_UNIX family
+    // Set AF_UNIX family (little-endian on x86_64)
     try
-      addr(0)? = (AFUnix() and 0xFF).u8()
-      addr(1)? = ((AFUnix() >> 8) and 0xFF).u8()
+      addr(0)? = 1  // AF_UNIX low byte
+      addr(1)? = 0  // AF_UNIX high byte
     end
     
     // Copy socket path (max 108 chars)
@@ -212,27 +244,90 @@ actor UDSConnection
         let sent = @send[ISize](_fd, data.cpointer(), data.size(), 0)
         
         if sent == -1 then
-          let err = @errno[I32]()
-          if (err != EAgain()) and (err != EWouldBlock()) then
-            _notify.closed(this)
-            _close()
+          let err = @pony_os_errno[I32]()
+          if (err == EAgain()) or (err == EWouldBlock()) then
+            _writeable = false  // CRITICAL FIX: Socket not writeable
+            _pending.unshift(data)  // Retry later
             return
           else
-            _pending.unshift(data)  // Retry later
+            _notify.closed(this)
+            _close()
             return
           end
         elseif sent.usize() < data.size() then
           // Partial send - queue remainder
           let remaining = recover val data.slice(sent.usize()) end
           _pending.unshift(remaining)
+          _writeable = false  // CRITICAL FIX: Wait for next writeable event
+          return
         end
       end
     end
     
+  be _event_notify(event: AsioEventID, flags: U32, arg: U32) =>
+    """
+    FINAL PUSH: ASIO event handler for complete I/O
+    This is the key to bidirectional communication!
+    """
+    if event isnt _event then return end
+    
+    // Handle writeable events (for sending data)
+    if AsioEvent.writeable(flags) then
+      if not _connected then
+        // Connection just completed
+        _connected = true
+        _writeable = true
+        _notify.connected(this)
+        _send_pending()
+      else
+        _writeable = true
+        _send_pending()
+      end
+    end
+    
+    // FINAL PUSH: Handle readable events (for receiving data)
+    if AsioEvent.readable(flags) then
+      _read_available()
+    end
+    
+  fun ref _read_available() =>
+    """
+    FINAL PUSH: Read incoming data from server
+    This completes bidirectional communication!
+    """
+    let buffer = recover Array[U8] end
+    buffer.reserve(4096)
+    for i in Range(0, 4096) do
+      buffer.push(0)
+    end
+    
+    let bytes_read = @recv[ISize](_fd, buffer.cpointer(), 4096, 0)
+    
+    if bytes_read > 0 then
+      buffer.truncate(bytes_read.usize())
+      _notify.received(this, consume buffer)  // VICTORY: Data received!
+    elseif bytes_read == 0 then
+      // Connection closed by server
+      _notify.closed(this)
+      _close()
+    else
+      let err = @pony_os_errno[I32]()
+      if (err != EAgain()) and (err != EWouldBlock()) then
+        _notify.closed(this)
+        _close()
+      end
+    end
+  
   fun ref _close() =>
     """Clean shutdown and resource cleanup"""
     if not _closed then
       _closed = true
+      
+      // FINAL PUSH: Clean up ASIO event
+      if _event isnt AsioEvent.none() then
+        @pony_asio_event_destroy[None](_event)
+        _event = AsioEvent.none()
+      end
       
       if _fd != -1 then
         @close[I32](_fd)
@@ -243,7 +338,7 @@ actor UDSConnection
       _notify.closed(this)
     end
 
-actor UDSListener  
+actor UDSListener is AsioEventNotify  
   """
   Unix Domain Socket server listener
   
@@ -303,15 +398,19 @@ actor UDSListener
       return
     end
     
+    // CRITICAL FIX: Register ASIO events to accept connections
+    @pony_asio_event_create[AsioEventID](
+      this, _fd.u32(), AsioEvent.read(), 0, true)
+    
     _notify.listening(this)
     
   fun _build_sockaddr(): Array[U8] val =>
     """Build sockaddr_un for binding"""
-    let addr = recover Array[U8](110) end
+    let addr = recover Array[U8] end
     
-    // Zero out
+    // Initialize with zeros (CRITICAL: must push, not index)
     for i in Range(0, 110) do
-      try addr(i)? = 0 end
+      addr.push(0)
     end
     
     // Set family and path
@@ -341,6 +440,28 @@ actor UDSListener
       
       // Remove socket file
       @unlink[I32](_socket_path.cstring())
+    end
+    
+  be _event_notify(event: AsioEventID, flags: U32, arg: U32) =>
+    """Handle ASIO events for accepting connections"""
+    if AsioEvent.readable(flags) then
+      _accept_connection()
+    end
+    
+  fun ref _accept_connection() =>
+    """Accept incoming connection"""
+    // Accept the connection
+    let client_fd = @accept[I32](_fd, Pointer[U8].create(), Pointer[U32].create())
+    if client_fd != -1 then
+      // Set non-blocking on client socket
+      @fcntl[I32](client_fd, FSetFl(), ONonBlock())
+      
+      // Get notifier for new connection
+      let notify = _notify.connection_accepted(this)
+      
+      // Create UDSConnection actor for the accepted socket
+      // Note: We pass empty path since socket is already connected
+      UDSConnection._from_fd(client_fd, consume notify)
     end
 
 

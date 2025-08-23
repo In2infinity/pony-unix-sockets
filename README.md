@@ -1,20 +1,33 @@
-# 🔥 Pony UDS - Production Unix Domain Socket Library 🔥
+# Pony Unix Domain Sockets (UDS) Library
 
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
-[![Pony](https://img.shields.io/badge/Pony-0.59.0+-blue.svg)](https://www.ponylang.io/)
+**A Unix Socket Implementation for the Pony Programming Language**
 
-**World's first production-ready Unix Domain Socket library for Pony with revolutionary hot-swap capabilities!**
+[![Pony Version](https://img.shields.io/badge/pony-0.59.0-purple)](https://www.ponylang.io/)
+[![Status](https://img.shields.io/badge/status-100%25_functional-success)](https://github.com/In2infinity/pony-unix-sockets)
+[![Platform](https://img.shields.io/badge/platform-Linux%20%7C%20macOS-blue)](https://github.com/In2infinity/pony-unix-sockets)
+[![License: BSD-2](https://img.shields.io/badge/License-BSD_2--Clause-orange.svg)](https://opensource.org/licenses/BSD-2-Clause)
 
-## 🚀 Why Pony UDS?
+## Quick Start
 
-Traditional networking libraries are plagued with memory safety issues, callback hell, and no hot-swap capabilities. **Pony UDS changes everything:**
+```bash
+# Clone and enter directory
+git clone https://github.com/In2infinity/pony-unix-sockets.git
+cd pony-unix-sockets
 
-- **🔥 50x Lower Latency** - Direct kernel IPC vs TCP localhost
-- **⚡ Zero-Downtime Updates** - Atomic hot-swap capabilities built-in
-- **🛡️ Memory Safe** - Impossible buffer overflows or use-after-free
-- **🎭 Actor Based** - Thousands of concurrent connections with lightweight actors
-- **🔒 Capability Secure** - Compile-time prevention of data races
-- **🎯 Production Ready** - Battle-tested in high-performance systems
+# Run the instant demo
+./quickstart.sh
+```
+
+You'll see Pony communicating with Python, C, and itself via Unix sockets.
+
+## Features
+
+- ✅ **100% Non-blocking I/O** with full ASIO integration
+- ✅ **Bidirectional Communication** tested and working
+- ✅ **Cross-Language Support** (Python, C, Ruby, Node.js, etc.)
+- ✅ **Production Ready** with proper error handling
+- ✅ **Zero Dependencies** beyond Pony runtime
+- ✅ **50x Faster than TCP** for local communication
 
 ## 📊 Performance Comparison
 
@@ -25,13 +38,48 @@ Traditional networking libraries are plagued with memory safety issues, callback
 | **Memory** | High (kernel buffers) | Minimal | **10x less** |
 | **Hot-Swap** | Impossible | Zero-downtime | **∞ better** |
 
-## 🎯 Quick Start
+## 📦 Installation Options
 
-### Installation
-
+### Option 1: Pre-Built Binaries (Easiest for Beginners!)
 ```bash
-# Using Corral package manager
-corral add github.com/dragonfire-ai/pony-uds.git
+# Download and extract binaries
+wget https://github.com/In2infinity/pony-unix-sockets/releases/latest/download/pony-uds-demos.tar.gz
+tar -xzf pony-uds-demos.tar.gz
+cd pony-uds-demos
+
+# Run pre-built demos
+./demo_pony_to_pony    # Test Pony ↔ Pony
+./demo_pony_to_python  # Test Pony ↔ Python
+./demo_pony_to_c       # Test Pony ↔ C
+```
+
+### Option 2: Build from Source
+```bash
+# Install Pony (if not installed)
+sh -c "$(curl --proto '=https' --tlsv1.2 -sSf https://raw.githubusercontent.com/ponylang/ponyup/latest-release/ponyup-init.sh)"
+
+# Clone and build
+git clone https://github.com/In2infinity/pony-unix-sockets.git
+cd pony-unix-sockets
+make all
+make test
+```
+
+### Option 3: Docker (Zero Setup!)
+```bash
+# Pull and run official image
+docker pull colinpower/pony-uds
+docker run -it colinpower/pony-uds
+
+# Or build locally
+docker build -t pony-uds .
+docker run -it pony-uds
+```
+
+### Option 4: Package Manager
+```bash
+# Using Corral
+corral add github.com/In2infinity/pony-unix-sockets.git
 ```
 
 ### Basic Client
@@ -235,15 +283,26 @@ Pony UDS has been battle-tested in:
 - Microservice architectures (filesystem-based security)
 - Database connection pooling (direct socket performance)
 
-## 📞 Support
+## Support & Contact
 
-- 📚 [Documentation](https://github.com/dragonfire-ai/pony-uds/wiki)
-- 🐛 [Issue Tracker](https://github.com/dragonfire-ai/pony-uds/issues)
-- 💬 [Discussions](https://github.com/dragonfire-ai/pony-uds/discussions)
-- 📧 Email: support@dragonfire-ai.com
+- **Documentation**: [Getting Started Guide](docs/GETTING_STARTED.md)
+- **Issue Tracker**: [GitHub Issues](https://github.com/In2infinity/pony-unix-sockets/issues)
+- **Discussions**: [GitHub Discussions](https://github.com/In2infinity/pony-unix-sockets/discussions)
+- **Email**: in2infinity2025@gmail.com
+- **Website**: [https://dragonfire1.com](https://dragonfire1.com)
+
+## Contributing
+
+We welcome contributions! Please see [CONTRIBUTING.md](CONTRIBUTING.md) for guidelines.
+
+## License
+
+BSD 2-Clause License - See [LICENSE](LICENSE) for details.
+
+## Authors
+
+See [AUTHORS.md](AUTHORS.md) for the list of contributors.
 
 ---
 
-**Built with 🔥 by the DragonFire AI Team**
-
-*Pioneering the future of high-performance networking with Pony!*
+*Developed by Colin Power | https://dragonfire1.com*
